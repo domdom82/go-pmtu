@@ -57,23 +57,15 @@ func main() {
 		}
 		fmt.Println("Accepted connection from client, fd:", connFd)
 
-		fmt.Println("Getting socket options for TCP maximum segment size...")
-		mss, err := unix.GetsockoptInt(connFd, unix.IPPROTO_TCP, unix.TCP_MAXSEG)
-		if err != nil {
-			panic(err)
-		}
-
-		printTCPInfo(getTCPInfo(connFd))
-
-		fmt.Println("TCP maximum segment size after connection:", mss)
-
-		mssBuf := make([]byte, mss)
-		for i := 0; i < mss; i++ {
-			mssBuf[i] = 'A'
-		}
-
 		go func(connFd int) {
 			for {
+				tcpInfo := getTCPInfo(connFd)
+				printTCPInfo(tcpInfo)
+				mssBuf := make([]byte, tcpInfo.Snd_mss)
+				for i := uint32(0); i < tcpInfo.Snd_mss; i++ {
+					mssBuf[i] = 'A'
+				}
+
 				buf := make([]byte, 1024)
 				n, err := unix.Read(connFd, buf)
 				if err != nil {
@@ -82,8 +74,8 @@ func main() {
 					break
 				}
 
-				fmt.Println("Received data from client:", string(buf[:n]))
-				fmt.Println("Sending maximum segment size back to client:", mss)
+				fmt.Println("Received bytes from client:", n)
+				fmt.Println("Sending maximum segment size back to client:", tcpInfo.Snd_mss)
 
 				n, err = unix.Write(connFd, mssBuf)
 				if err != nil {
@@ -92,7 +84,6 @@ func main() {
 					break
 				}
 				fmt.Println("Sent", n, "bytes data back to client")
-				printTCPInfo(getTCPInfo(connFd))
 			}
 		}(connFd)
 	}
