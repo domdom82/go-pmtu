@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -20,6 +21,25 @@ func getTCPInfo(fd int) *unix.TCPInfo {
 		panic(err)
 	}
 	return tcpInfo
+}
+
+func getIPAddr(sa unix.Sockaddr) string {
+	switch addr := sa.(type) {
+	case *unix.SockaddrInet4:
+		return fmt.Sprintf("%d.%d.%d.%d", addr.Addr[0], addr.Addr[1], addr.Addr[2], addr.Addr[3])
+	case *unix.SockaddrInet6:
+		return fmt.Sprintf("%x:%x:%x:%x:%x:%x:%x:%x",
+			uint16(addr.Addr[0])<<8|uint16(addr.Addr[1]),
+			uint16(addr.Addr[2])<<8|uint16(addr.Addr[3]),
+			uint16(addr.Addr[4])<<8|uint16(addr.Addr[5]),
+			uint16(addr.Addr[6])<<8|uint16(addr.Addr[7]),
+			uint16(addr.Addr[8])<<8|uint16(addr.Addr[9]),
+			uint16(addr.Addr[10])<<8|uint16(addr.Addr[11]),
+			uint16(addr.Addr[12])<<8|uint16(addr.Addr[13]),
+			uint16(addr.Addr[14])<<8|uint16(addr.Addr[15]))
+	default:
+		return "unknown"
+	}
 }
 
 func main() {
@@ -51,11 +71,12 @@ func main() {
 		panic(err)
 	}
 	for {
-		connFd, _, err := unix.Accept(fd)
+		connFd, sockAddr, err := unix.Accept(fd)
 		if err != nil {
 			panic(err)
 		}
 		fmt.Println("Accepted connection from client, fd:", connFd)
+		fmt.Println("Client address:", getIPAddr(sockAddr))
 
 		go func(connFd int) {
 			for {
@@ -70,6 +91,12 @@ func main() {
 				n, err := unix.Read(connFd, buf)
 				if err != nil {
 					fmt.Println("Closing connection due to error:", err)
+					unix.Close(connFd)
+					break
+				}
+
+				if n == 0 {
+					// Client closed the connection
 					unix.Close(connFd)
 					break
 				}
